@@ -1,0 +1,101 @@
+package wasm-stream:bench@0.1.0;
+
+/// Sightglass の計測モデルを参考にした共通型定義です。
+interface types {
+  /// ベンチマークの実行フェーズを表します。
+  enum phase {
+    /// 入力データ準備などの前処理フェーズです。
+    setup,
+    /// 本計測前のウォームアップフェーズです。
+    warmup,
+    /// 本計測の反復実行フェーズです。
+    execution,
+  }
+
+  /// ベンチマーク実行時の設定値です。
+  /// 終了条件はホスト側のストリームクローズで制御するため、上限サンプル数は含めません。
+  record bench-config {
+    /// 本計測前に行うウォームアップ反復回数です。
+    warmup-iters: u32,
+    /// 1つの計測サンプルにまとめる反復回数です。
+    iters-per-sample: u32,
+  }
+
+  /// Sightglass の Measurement に相当する生計測レコードです。
+  record measurement {
+    /// 計測対象のベンチマーク名です。
+    benchmark: string,
+    /// フェーズ内のサンプル連番です。
+    iteration: u64,
+    /// このサンプルが属する実行フェーズです。
+    phase: phase,
+    /// このサンプルに含まれた処理の反復回数です。
+    iters: u32,
+    /// 対象処理にかかった合計所要時間のナノ秒です。
+    elapsed-ns: u64,
+  }
+
+  /// map コンポーネントで変換した後の計測メトリクスです。
+  record metric {
+    /// 計測対象のベンチマーク名です。
+    benchmark: string,
+    /// フェーズ内のサンプル連番です。
+    iteration: u64,
+    /// このメトリクスが属する実行フェーズです。
+    phase: phase,
+    /// 合計所要時間をミリ秒へ換算した値です。
+    elapsed-ms: f64,
+    /// 1反復あたりの平均所要時間のナノ秒です。
+    ns-per-iter: f64,
+    /// 1秒あたりの処理回数です。
+    ops-per-sec: f64,
+  }
+}
+
+/// Sightglass のライフサイクル分離に倣ったベンチマーク対象インターフェースです。
+interface workload {
+  /// ベンチマーク名を返します。
+  name: func() -> string;
+  /// 計測前の初期化処理を行います。
+  setup: func();
+  /// 計測対象の本体処理を1回実行します。
+  run: func();
+  /// ホストからのストリームクローズ検知後に後片付けを行います。
+  teardown: func();
+}
+
+/// 生の計測サンプルをストリームで生成するランナー用インターフェースです。
+interface runner {
+  use types.{bench-config, measurement};
+
+  start: async func(config: bench-config) -> stream<measurement>;
+}
+
+/// map 変換後のメトリクスをストリームで返すレポーター用インターフェースです。
+interface reporter {
+  use types.{bench-config, metric};
+
+  start: async func(config: bench-config) -> stream<metric>;
+}
+
+/// ベンチマーク対象の処理だけを実装するコンポーネント用ワールドです。
+world bench-workload {
+  export workload;
+}
+
+/// workload をインポートして計測ストリームを生成するランナー用ワールドです。
+world bench-runner {
+  import workload;
+  export runner;
+}
+
+/// 対象処理を内蔵し、2コンポーネント構成から始めるための簡易ランナー用ワールドです。
+world standalone-runner {
+  export runner;
+}
+
+/// runner のストリームを受け取り、metric へ map 変換して出力するコンポーネント用ワールドです。
+world bench-mapper {
+  import runner;
+  export reporter;
+}
