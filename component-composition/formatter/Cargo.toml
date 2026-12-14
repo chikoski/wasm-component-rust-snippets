@@ -1,23 +1,13 @@
 [package]
 name = "formatter-ferris"
 version = "0.1.0"
-edition = "2021"
+edition = "2024"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
 [dependencies]
 ferris-says = "0.3.1"
-wit-bindgen = "0.16.0"
-wit-bindgen-rt = "0.24.0"
+wit-bindgen = "0.64"
 
 [lib]
 crate-type = ["cdylib"]
-
-[package.metadata.component]
-package = "component:formattter-ferris"
-
-[package.metadata.component.target]
-path = "../wit"
-world = "formatter"
-
-[package.metadata.component.dependencies]

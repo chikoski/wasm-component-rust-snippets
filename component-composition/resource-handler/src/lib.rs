@@ -1,10 +1,11 @@
-mod bindings;
+wit_bindgen::generate!({
+    path: "../wit",
+    world: "message-handler",
+});
 
 use std::cell::RefCell;
 
-use bindings::exports::component::composition::message_handlable::Guest;
-use bindings::exports::component::composition::message_handlable::GuestMessage;
-use bindings::exports::component::composition::message_handlable::Message;
+use crate::exports::component::composition::message_handlable::{Guest, GuestMessage, Message};
 
 pub struct MessageImpl {
     value: RefCell<IntValueHolder>,
@@ -50,4 +51,4 @@ impl Guest for Component {
     type Message = MessageImpl;
 }
 
-bindings::export!(Component with_types_in bindings);
+export!(Component);

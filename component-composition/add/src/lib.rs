@@ -1,6 +1,9 @@
-mod bindings;
+wit_bindgen::generate!({
+    path: "../wit",
+    world: "reactor",
+});
 
-use crate::bindings::exports::component::composition::calculation::Guest;
+use crate::exports::component::composition::calculation::Guest;
 
 struct Component;
 
@@ -10,4 +13,4 @@ impl Guest for Component {
     }
 }
 
-bindings::export!(Component with_types_in bindings);
+export!(Component);
