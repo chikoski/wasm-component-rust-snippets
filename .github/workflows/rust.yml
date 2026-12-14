@@ -5,22 +5,222 @@ on:
     branches: [ "main" ]
   pull_request:
     branches: [ "main" ]
+  workflow_dispatch:
 
 env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  build:
-
+  wasm32-wasip3:
     runs-on: ubuntu-latest
-
     steps:
-    - uses: actions/checkout@v4
-    - name: Add wasm32-unknown-unknown
-      run: rustup target add wasm32-unknown-unknown
-    - name: Add wasm32-wasi
-      run: rustup target add wasm32-wasi
-    - name: Prep cargo-component
-      run: cargo install cargo-component
-    - name: Build
-      run: cargo component build --verbose
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-wasip3
+
+      - name: Install Deno
+        uses: denoland/setup-deno@v2
+
+      - name: Install wasm-tools and cargo-binstall
+        uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-tools,cargo-binstall
+
+      - name: Install wac-cli
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          rustc --version
+          cargo binstall --no-confirm wac-cli
+          wasm-tools --version
+          wac --version
+
+      - name: Cache Cargo builds
+        uses: Swatinem/rust-cache@v2
+        with:
+          prefix-key: v0-rust-wasip3
+          workspaces: |
+            component-composition/add
+            component-composition/cli
+            component-composition/formatter
+            component-composition/fraction-add
+            component-composition/resource-handler
+            grep-wasm/filter-id
+            grep-wasm/grep-cli
+            wasi-cli/hello-wasi-cli
+            wasi-cli/wasi-cli-filesystem
+            wasi-http/hello-world-http
+            wit-examples/fraction-with-wit
+            wit-resources/counter/counter
+            wasm-stream
+
+      - name: Build and validate wasm32-wasip3 components
+        run: |
+          set -euo pipefail
+          crates=(
+            component-composition/add
+            component-composition/cli
+            component-composition/formatter
+            component-composition/fraction-add
+            component-composition/resource-handler
+            grep-wasm/filter-id
+            grep-wasm/grep-cli
+            wasi-cli/hello-wasi-cli
+            wasi-cli/wasi-cli-filesystem
+            wasi-http/hello-world-http
+            wit-examples/fraction-with-wit
+            wit-resources/counter/counter
+          )
+          for crate in "${crates[@]}"; do
+            echo "::group::Build and validate ${crate}"
+            cargo build --manifest-path "${crate}/Cargo.toml" --target wasm32-wasip3 --release
+            found=0
+            for wasm in "${crate}"/target/wasm32-wasip3/release/*.wasm; do
+              if [ -f "${wasm}" ]; then
+                found=1
+                wasm-tools validate --features all "${wasm}"
+              fi
+            done
+            if [ "${found}" -eq 0 ]; then
+              echo "No .wasm output found for ${crate}" >&2
+              exit 1
+            fi
+            echo "::endgroup::"
+          done
+
+      - name: Compose component-composition components
+        run: deno run -A component-composition/scripts/build.ts
+
+      - name: Build, compose, and validate wasm-stream
+        run: make -C wasm-stream compose
+
+  wasm32-wasip1-threads:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-wasip1-threads
+
+      - name: Install wasm-tools
+        uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-tools
+
+      - name: Cache Cargo builds
+        uses: Swatinem/rust-cache@v2
+        with:
+          prefix-key: v0-rust-wasip1-threads
+          workspaces: |
+            threads/hello-threads
+
+      - name: Build and validate threads/hello-threads
+        run: |
+          rustc --version
+          cargo build --manifest-path threads/hello-threads/Cargo.toml --target wasm32-wasip1-threads --release
+          wasm-tools validate --features all threads/hello-threads/target/wasm32-wasip1-threads/release/hello-threads.wasm
+
+  wasm32-unknown-unknown:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - name: Install wasm-tools
+        uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-tools
+
+      - name: Cache Cargo builds
+        uses: Swatinem/rust-cache@v2
+        with:
+          prefix-key: v0-rust-wasm32-unknown
+          workspaces: |
+            canonical-abi
+            wit-examples/fraction-without-wit
+
+      - name: Build and validate wasm32-unknown-unknown modules
+        run: |
+          set -euo pipefail
+          rustc --version
+          crates=(
+            canonical-abi
+            wit-examples/fraction-without-wit
+          )
+          for crate in "${crates[@]}"; do
+            echo "::group::Build and validate ${crate}"
+            cargo build --manifest-path "${crate}/Cargo.toml" --target wasm32-unknown-unknown --release
+            found=0
+            for wasm in "${crate}"/target/wasm32-unknown-unknown/release/*.wasm; do
+              if [ -f "${wasm}" ]; then
+                found=1
+                wasm-tools validate --features all "${wasm}"
+              fi
+            done
+            if [ "${found}" -eq 0 ]; then
+              echo "No .wasm output found for ${crate}" >&2
+              exit 1
+            fi
+            echo "::endgroup::"
+          done
+
+  native:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo builds
+        uses: Swatinem/rust-cache@v2
+        with:
+          prefix-key: v0-rust-native
+          workspaces: |
+            grep-wasm/grep-cli-dynamic-linking
+            wasmtime-examples/wasmtime-reactor-component
+            threads/wasi-threads-runtime
+            canonical-abi
+            wit-examples/fraction-without-wit
+            wit-resources/counter/counter
+
+      - name: Build native host applications
+        run: |
+          set -euo pipefail
+          rustc --version
+          crates=(
+            grep-wasm/grep-cli-dynamic-linking
+            wasmtime-examples/wasmtime-reactor-component
+            threads/wasi-threads-runtime
+          )
+          for crate in "${crates[@]}"; do
+            echo "::group::Build ${crate}"
+            cargo build --manifest-path "${crate}/Cargo.toml"
+            echo "::endgroup::"
+          done
+
+      - name: Run unit tests
+        run: |
+          set -euo pipefail
+          crates=(
+            grep-wasm/grep-cli-dynamic-linking
+            wasmtime-examples/wasmtime-reactor-component
+            threads/wasi-threads-runtime
+            canonical-abi
+            wit-examples/fraction-without-wit
+            wit-resources/counter/counter
+          )
+          for crate in "${crates[@]}"; do
+            echo "::group::Test ${crate}"
+            cargo test --manifest-path "${crate}/Cargo.toml"
+            echo "::endgroup::"
+          done
