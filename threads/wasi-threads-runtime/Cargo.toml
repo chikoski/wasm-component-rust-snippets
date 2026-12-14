@@ -1,13 +1,13 @@
 [package]
 name = "wasi-threads-runtime"
 version = "0.1.0"
-edition = "2021"
+edition = "2024"
 
 [dependencies]
-wasmtime = "28.0.0"
-wasmtime-wasi = "28.0.0"
-wasmtime-wasi-threads = "28.0.0"
-clap = { version = "4.5.23", features = ["derive"] }
-anyhow = "1.0.94"
-tokio = { version = "1.42.0", features = ["macros"] }
-futures-util = "0.3.31"
+wasmtime = "46.0.3"
+wasmtime-wasi = { version = "46.0.3", features = ["p1", "p2", "p3"] }
+wasmtime-wasi-threads = "46.0.3"
+clap = { version = "4.6.10", features = ["derive"] }
+anyhow = "1.0.105"
+tokio = { version = "1.54.2", features = ["rt-multi-thread", "macros"] }
+futures-util = "0.3.34"

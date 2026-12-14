@@ -7,11 +7,14 @@ use std::path::PathBuf;
 use anyhow::Context;
 
 use args::Args;
-use bindings::example::grep::filter::apply;
-use bindings::example::grep::types::{Line, LineList};
 use clap::Parser;
+use example::grep::filter::apply;
+use example::grep::types::{Line, LineList};
 
-mod bindings;
+wit_bindgen::generate!({
+    path: "../wit",
+    world: "host",
+});
 
 fn main() {
     let args = Args::parse();

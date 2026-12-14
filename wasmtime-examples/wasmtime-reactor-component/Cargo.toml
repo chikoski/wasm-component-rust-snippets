@@ -1,11 +1,13 @@
 [package]
 name = "wasmtime-reactor-component"
 version = "0.1.0"
-edition = "2021"
+edition = "2024"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
 [dependencies]
-anyhow = "1.0.78"
-clap = { version = "4.4.12", features = ["derive"] }
-wasmtime = { version = "16.0.0", features = ["component-model"] }
+anyhow = "1.0.105"
+clap = { version = "4.6.10", features = ["derive"] }
+tokio = { version = "1.54.2", features = ["rt-multi-thread", "macros"] }
+wasmtime = { version = "51.0.1", features = ["component-model"] }
+wasmtime-wasi = "51.0.1"
