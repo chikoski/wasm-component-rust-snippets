@@ -1,0 +1,153 @@
+package wasm-stream:bench-errors@0.1.0;
+
+/// エラーハンドリングの検証用ベンチマークで共有する型定義です。
+interface types {
+  /// ベンチマークの実行フェーズを表します。
+  enum phase {
+    /// 入力データ準備などの前処理フェーズです。
+    setup,
+    /// 本計測前のウォームアップフェーズです。
+    warmup,
+    /// 本計測の反復実行フェーズです。
+    execution,
+  }
+
+  /// 各エラーシナリオを再現するための障害注入モードです。
+  enum fault-mode {
+    /// 障害を発生させず正常に実行します。
+    none,
+    /// setup フェーズで初期化エラーを発生させます。
+    fail-setup,
+    /// 本計測の反復 2 回目で一時的なサンプル取得エラーを発生させます。
+    transient-sample-error,
+    /// 本計測の反復 2 回目で回復不能な致命的エラーを発生させます。
+    fatal-mid-stream,
+    /// teardown フェーズの後処理でエラーを発生させます。
+    fail-teardown,
+  }
+
+  /// ベンチマーク実行時の設定値です。
+  record bench-config {
+    /// 本計測前に行うウォームアップ反復回数です。
+    warmup-iters: u32,
+    /// 1 つの計測サンプルにまとめる反復回数です。
+    iters-per-sample: u32,
+    /// 実行時に注入する障害モードです。
+    fault: fault-mode,
+  }
+
+  /// 生計測レコードです。
+  record measurement {
+    /// 計測対象のベンチマーク名です。
+    benchmark: string,
+    /// フェーズ内のサンプル連番です。
+    iteration: u64,
+    /// このサンプルが属する実行フェーズです。
+    phase: phase,
+    /// このサンプルに含まれた処理の反復回数です。
+    iters: u32,
+    /// 対象処理にかかった合計所要時間のナノ秒です。
+    elapsed-ns: u64,
+  }
+
+  /// map コンポーネントで変換した後の計測メトリクスです。
+  record metric {
+    /// 計測対象のベンチマーク名です。
+    benchmark: string,
+    /// フェーズ内のサンプル連番です。
+    iteration: u64,
+    /// このメトリクスが属する実行フェーズです。
+    phase: phase,
+    /// 合計所要時間をミリ秒へ換算した値です。
+    elapsed-ms: f64,
+    /// 1 反復あたりの平均所要時間のナノ秒です。
+    ns-per-iter: f64,
+    /// 1 秒あたりの処理回数です。
+    ops-per-sec: f64,
+  }
+
+  /// ストリーム内の個別サンプルとして返されるエラー情報です。
+  record sample-error {
+    /// 失敗したサンプルの連番です。
+    iteration: u64,
+    /// 失敗が発生した実行フェーズです。
+    phase: phase,
+    /// エラーの詳細メッセージです。
+    message: string,
+  }
+
+  /// ベンチマーク全体の起動・実行・終了に関するエラーです。
+  variant bench-error {
+    /// 実行前の設定値が不正な場合のエラーです。
+    invalid-config(string),
+    /// setup フェーズの初期化処理に失敗した場合のエラーです。
+    setup-failed(string),
+    /// 計測途中で回復不能なエラーが発生した場合のエラーです。
+    fatal-run(string),
+    /// ストリーム終了後の teardown に失敗した場合のエラーです。
+    teardown-failed(string),
+  }
+
+  /// 1 回の計測反復で発生し得るエラーの種別です。
+  variant run-error {
+    /// 当該サンプルだけ失敗し、後続の計測を継続できるエラーです。
+    transient(string),
+    /// 計測全体を直ちに中断すべき致命的なエラーです。
+    fatal(string),
+  }
+}
+
+/// 障害注入に対応したベンチマーク対象インターフェースです。
+interface workload {
+  use types.{fault-mode, phase, run-error};
+
+  /// ベンチマーク名を返します。
+  name: func() -> string;
+  /// 計測前の初期化処理を行います。
+  setup: func(fault: fault-mode) -> result<_, string>;
+  /// 計測対象の本体処理を 1 回分実行します。
+  run: func(phase: phase, iteration: u64) -> result<_, run-error>;
+  /// 計測終了後の後片付けを行います。
+  teardown: func() -> result<_, string>;
+}
+
+/// 3 通りのエラーハンドリングを提供するランナー用インターフェースです。
+interface runner {
+  use types.{bench-config, bench-error, measurement, sample-error};
+
+  /// シナリオ 1: ストリーム返却前に設定や初期化を検証し、失敗時は Err を返します。
+  start-checked: async func(config: bench-config) -> result<stream<measurement>, bench-error>;
+  /// シナリオ 2: 個別サンプルの成否をストリーム要素として運び、一時的失敗では計測を継続します。
+  start-per-item: async func(config: bench-config) -> stream<result<measurement, sample-error>>;
+  /// シナリオ 3: データ用ストリームと最終成否を伝える future を分離して返します。
+  start-with-completion: async func(config: bench-config) -> tuple<stream<measurement>, future<result<_, bench-error>>>;
+}
+
+/// 3 通りのエラーハンドリングを中継・変換するレポーター用インターフェースです。
+interface reporter {
+  use types.{bench-config, bench-error, metric, sample-error};
+
+  /// シナリオ 1 のストリームを変換し、起動前エラーはそのまま伝播します。
+  start-checked: async func(config: bench-config) -> result<stream<metric>, bench-error>;
+  /// シナリオ 2 の要素のうち Ok だけをメトリクスへ変換し、Err はそのまま中継します。
+  start-per-item: async func(config: bench-config) -> stream<result<metric, sample-error>>;
+  /// シナリオ 3 のストリームと完了 future の双方を下流へ中継します。
+  start-with-completion: async func(config: bench-config) -> tuple<stream<metric>, future<result<_, bench-error>>>;
+}
+
+/// ベンチマーク対象の処理だけを実装するコンポーネント用ワールドです。
+world bench-workload {
+  export workload;
+}
+
+/// workload をインポートして計測ストリームを生成するランナー用ワールドです。
+world bench-runner {
+  import workload;
+  export runner;
+}
+
+/// runner のストリームと完了通知を受け取り、metric へ変換して出力するワールドです。
+world bench-mapper {
+  import runner;
+  export reporter;
+}
