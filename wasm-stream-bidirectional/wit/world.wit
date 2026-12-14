@@ -1,0 +1,77 @@
+package wasm-stream:bidirectional@0.1.0;
+
+/// 双方向 NDJSON ストリーミングパイプラインで共有する型定義です。
+interface types {
+  /// 行フレーミング層が切り出した 1 行分のデータです。
+  record framed-line {
+    /// 入力先頭からの 1 始まり行番号です。
+    line-number: u64,
+    /// 改行を除いた 1 行の UTF-8 テキストです。
+    text: string,
+  }
+
+  /// NDJSON をパースして集計情報を付与した出力イベントです。
+  record processed-event {
+    /// 元の行番号です。
+    line-number: u64,
+    /// レコード内の連番です。
+    seq: u64,
+    /// サービス名です。
+    service: string,
+    /// HTTP ステータスコードです。
+    status: u16,
+    /// 今回のレイテンシ値です。
+    latency-ms: f64,
+    /// 当該サービスの累計処理件数です。
+    service-count: u64,
+    /// 当該サービスの累計平均レイテンシです。
+    service-avg-ms: f64,
+    /// ステータス 500 以上のエラー応答かどうかです。
+    is-error: bool,
+  }
+
+  /// パイプライン全体の処理結果サマリーです。
+  record pipeline-summary {
+    /// フレーミングされた行数です。
+    total-lines: u64,
+    /// 正常に処理されたレコード数です。
+    processed-records: u64,
+    /// 500 以上のエラー応答件数です。
+    error-records: u64,
+  }
+
+  /// パイプライン処理中に発生し得るエラーです。
+  variant pipeline-error {
+    /// 入力バイト列が有効な UTF-8 ではない場合のエラーです。
+    invalid-utf8(string),
+    /// NDJSON の構文や必須フィールドが不正な場合のエラーです。
+    invalid-record(string),
+  }
+}
+
+/// 任意に分割・結合されたバイト列ストリームを行単位へフレーミングするインターフェースです。
+interface framer {
+  use types.{framed-line, pipeline-error};
+
+  /// stream<u8> を受け取り、改行区切りで行を切り出した stream<framed-line> と完了結果を返します。
+  frame-lines: async func(input: stream<u8>) -> tuple<stream<framed-line>, future<result<u64, pipeline-error>>>;
+}
+
+/// フレーミングされた行ストリームを NDJSON として解釈し、集計付きイベントへ変換するインターフェースです。
+interface processor {
+  use types.{pipeline-error, pipeline-summary, processed-event};
+
+  /// ホストから受け取った stream<u8> を下位ステージへ中継し、変換後イベントストリームと完了結果を返します。
+  process-ndjson: async func(input: stream<u8>) -> tuple<stream<processed-event>, future<result<pipeline-summary, pipeline-error>>>;
+}
+
+/// バイト列を行へフレーミングするステージ 1 コンポーネント用ワールドです。
+world line-framer {
+  export framer;
+}
+
+/// framer を呼び出して NDJSON を変換・集計するステージ 2 コンポーネント用ワールドです。
+world ndjson-processor {
+  import framer;
+  export processor;
+}
