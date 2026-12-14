@@ -1,7 +1,5 @@
 use std::{env, fs, fs::read_to_string, path::PathBuf};
 
-mod bindings;
-
 fn main() {
     println!("Hello, world!");
     if let Err(e) = print_cwd() {

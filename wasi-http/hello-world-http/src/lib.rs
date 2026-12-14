@@ -1,29 +1,30 @@
 wit_bindgen::generate!({
-    world: "wasi:http/proxy@0.2.0",
-    generate_all
+    world: "wasi:http/service@0.3.0",
+    generate_all,
 });
 
-use crate::exports::wasi::http::incoming_handler::Guest;
-use crate::wasi::http::types::{FieldKey, FieldValue, Headers, IncomingRequest, OutgoingBody, OutgoingResponse, ResponseOutparam};
+use crate::exports::wasi::http::handler::Guest;
+use crate::wasi::http::types::{ErrorCode, Headers, Request, Response};
+
 struct Component;
 
 impl Guest for Component {
-    fn handle(_: IncomingRequest, response_out: ResponseOutparam) {
-        let headers = [
-            (
-                FieldKey::from("Content-Type"),
-                FieldValue::from("text/html")
-            )
-        ];
-        let headers = Headers::from_list(&headers).unwrap();
-        let response = OutgoingResponse::new(headers);
+    async fn handle(_request: Request) -> Result<Response, ErrorCode> {
+        let headers =
+            Headers::from_list(&[("Content-Type".to_string(), b"text/html".to_vec())]).unwrap();
+
+        let (mut body_tx, body_rx) = wit_stream::new();
+        let (trailers_tx, trailers_rx) = wit_future::new(|| Ok(None));
+        let (response, _future_result) = Response::new(headers, Some(body_rx), trailers_rx);
         response.set_status_code(200).unwrap();
-        let body = response.body().unwrap();
-        let stream = body.write().unwrap();
-        stream.blocking_write_and_flush(b"Hello, world!").unwrap();
-        drop(stream);
-        OutgoingBody::finish(body, None).unwrap();
-        ResponseOutparam::set(response_out, Ok(response));
+        drop(trailers_tx);
+
+        wit_bindgen::spawn_local(async move {
+            let remaining = body_tx.write_all(b"Hello, world!".to_vec()).await;
+            assert!(remaining.is_empty());
+        });
+
+        Ok(response)
     }
 }
 

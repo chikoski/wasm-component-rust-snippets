@@ -1,7 +1,9 @@
-mod bindings;
+wit_bindgen::generate!({
+    path: "../wit",
+    world: "fraction",
+});
 
-use bindings::exports::component::composition::fraction_add::Fraction;
-use bindings::exports::component::composition::fraction_add::Guest;
+use crate::exports::component::composition::fraction_add::{Fraction, Guest};
 
 struct Component;
 
@@ -55,4 +57,4 @@ impl Guest for Component {
     }
 }
 
-bindings::export!(Component with_types_in bindings);
+export!(Component);

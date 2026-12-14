@@ -1,16 +1,9 @@
 [package]
 name = "wasi-cli-filesystem"
 version = "0.1.0"
-edition = "2021"
-
-[package.metadata.component]
-package = "component:wasi-cli-filesystem"
-
-[package.metadata.component.dependencies]
+edition = "2024"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
 [dependencies]
-anyhow = "1.0.76"
-wit-bindgen = "0.16.0"
-wit-bindgen-rt = "0.24.0"
+anyhow = "1.0.105"

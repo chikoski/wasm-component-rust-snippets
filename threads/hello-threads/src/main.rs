@@ -15,5 +15,5 @@ fn main() {
 
 fn worker() {
     let id = thread::current().id();
-    println!("This is worker on thread ${id:?}!");
+    println!("This is worker on thread {id:?}!");
 }

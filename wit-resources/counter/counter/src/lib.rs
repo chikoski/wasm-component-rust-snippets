@@ -1,9 +1,11 @@
-#[allow(warnings)]
-mod bindings;
-
 use std::cell::RefCell;
 
-use bindings::exports::chikoski::wit_example::countable::{Guest, GuestCounter, Counter};
+wit_bindgen::generate!({
+    path: "../wit",
+    world: "counter",
+});
+
+use exports::chikoski::wit_example::countable::{Counter, Guest, GuestCounter};
 
 struct HostCounter {
     value: u32,
@@ -67,7 +69,7 @@ impl Guest for Component {
     type Counter = GuestCounterImpl;
 }
 
-bindings::export!(Component with_types_in bindings);
+export!(Component);
 
 #[cfg(test)]
 mod test {

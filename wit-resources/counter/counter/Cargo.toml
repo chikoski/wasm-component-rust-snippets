@@ -1,10 +1,10 @@
 [package]
 name = "counter"
 version = "0.1.0"
-edition = "2021"
+edition = "2024"
 
 [dependencies]
-wit-bindgen-rt = { version = "0.36.0", features = ["bitflags"] }
+wit-bindgen = "0.64.1"
 
 [lib]
 crate-type = ["cdylib"]
@@ -15,9 +15,3 @@ opt-level = "s"
 debug = false
 strip = true
 lto = true
-
-[package.metadata.component]
-package = "chikoski:counter"
-target = "chikoski:wit-example/counter@0.1.0"
-
-[package.metadata.component.dependencies]

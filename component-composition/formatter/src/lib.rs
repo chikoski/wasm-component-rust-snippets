@@ -1,8 +1,11 @@
 use std::io::BufWriter;
 
-use bindings::exports::component::composition::formattable::{FormatError, Guest};
+wit_bindgen::generate!({
+    path: "../wit",
+    world: "formatter",
+});
 
-mod bindings;
+use crate::exports::component::composition::formattable::{FormatError, Guest};
 
 struct Component;
 
@@ -16,4 +19,4 @@ impl Guest for Component {
     }
 }
 
-bindings::export!(Component with_types_in bindings);
+export!(Component);

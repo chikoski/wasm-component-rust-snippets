@@ -1,28 +1,36 @@
-use std::ops::{Deref, DerefMut};
-use wasmtime_wasi::preview1::WasiP1Ctx;
+use std::sync::Arc;
+
 use wasmtime_wasi::WasiCtxBuilder;
+use wasmtime_wasi::p1::WasiP1Ctx;
+use wasmtime_wasi_threads::WasiThreadsCtx;
 
 pub struct Preview1Host {
-    wasi_ctx: WasiP1Ctx
+    pub wasi_ctx: WasiP1Ctx,
+    pub wasi_threads: Option<Arc<WasiThreadsCtx<Preview1Host>>>,
 }
 
-impl Deref for Preview1Host {
-    type Target = WasiP1Ctx;
-
-    fn deref(&self) -> &Self::Target {
-        &self.wasi_ctx
+impl Clone for Preview1Host {
+    fn clone(&self) -> Self {
+        let wasi_ctx = WasiCtxBuilder::new()
+            .inherit_stdio()
+            .inherit_env()
+            .build_p1();
+        Self {
+            wasi_ctx,
+            wasi_threads: self.wasi_threads.clone(),
+        }
     }
 }
 
 impl Default for Preview1Host {
     fn default() -> Self {
-        let wasi_ctx = WasiCtxBuilder::new().inherit_stdio().build_p1();
-        Self { wasi_ctx }
-    }
-}
-
-impl DerefMut for Preview1Host {
-    fn deref_mut(&mut self) -> &mut Self::Target {
-        &mut self.wasi_ctx
+        let wasi_ctx = WasiCtxBuilder::new()
+            .inherit_stdio()
+            .inherit_env()
+            .build_p1();
+        Self {
+            wasi_ctx,
+            wasi_threads: None,
+        }
     }
 }

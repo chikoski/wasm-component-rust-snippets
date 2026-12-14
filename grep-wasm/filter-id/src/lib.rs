@@ -1,6 +1,9 @@
-mod bindings;
+wit_bindgen::generate!({
+    path: "../wit",
+    world: "guest",
+});
 
-use bindings::exports::example::grep::filter::{Guest, LineList};
+use exports::example::grep::filter::{Guest, LineList};
 
 struct Component;
 
@@ -10,4 +13,4 @@ impl Guest for Component {
     }
 }
 
-bindings::export!(Component with_types_in bindings);
+export!(Component);

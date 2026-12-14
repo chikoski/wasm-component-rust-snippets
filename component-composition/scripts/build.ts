@@ -1,4 +1,4 @@
-#!/opt/homebrew/bin/deno run -A
+#!/usr/bin/env -S deno run -A
 
 enum BuildType {
 	Release = "release",
@@ -6,137 +6,170 @@ enum BuildType {
 }
 
 enum Architecture {
-	Wasi = "wasm32-wasi",
+	Wasip3 = "wasm32-wasip3",
 	Unknown = "wasm32-unknown-unknown",
 }
 
+function joinPath(...segments: string[]): string {
+	const cleaned = segments.map((s, i) => {
+		if (i === 0) return s.replace(/\/+$/, "");
+		return s.replace(/^\/+|\/+$/g, "");
+	}).filter((s) => s.length > 0);
+	const joined = cleaned.join("/");
+	return segments[0]?.startsWith("/") && !joined.startsWith("/")
+		? `/${joined}`
+		: joined;
+}
+
+function isAbsolutePath(path: string): boolean {
+	return path.startsWith("/") || /^[A-Za-z]:[\\/]/.test(path);
+}
+
 class Wasm {
+	name: string;
+	crateDir: string;
 	architecture: Architecture;
 	buildType: BuildType;
-	name: string;
 
 	constructor(
 		name: string,
-		architecture: Architecture = Architecture.Wasi,
+		crateDir: string,
+		architecture: Architecture = Architecture.Wasip3,
 		buildType: BuildType = BuildType.Release,
 	) {
 		this.name = name;
+		this.crateDir = crateDir;
 		this.architecture = architecture;
 		this.buildType = buildType;
 	}
 
-	get path(): string {
+	get artifactRelPath(): string {
 		return `${this.architecture}/${this.buildType}/${this.name}`;
 	}
 
-	expandPath(base: URL): URL {
-		return new URL(this.path, base);
+	resolveArtifactPath(compositionRoot: string, cargoTargetDir?: string): string {
+		if (cargoTargetDir && cargoTargetDir.trim().length > 0) {
+			const trimmed = cargoTargetDir.trim();
+			const baseTargetDir = isAbsolutePath(trimmed)
+				? trimmed
+				: joinPath(Deno.cwd(), trimmed);
+			return joinPath(baseTargetDir, this.artifactRelPath);
+		}
+		return joinPath(compositionRoot, this.crateDir, "target", this.artifactRelPath);
 	}
+}
 
-	normalize(): Wasm {
-		const name = this.name.replaceAll("_", "-");
-		return new Wasm(name, this.architecture, this.buildType);
+async function runCommand(cmd: string, args: string[]): Promise<void> {
+	const command = new Deno.Command(cmd, {
+		args,
+		stdout: "inherit",
+		stderr: "inherit",
+	});
+	const child = command.spawn();
+	const status = await child.status;
+	if (!status.success) {
+		throw new Error(`Command failed (${status.code}): ${cmd} ${args.join(" ")}`);
 	}
 }
 
 class Context {
-	projectRoot: URL;
-	outputDir: URL;
-	targetDir: URL;
+	projectRoot: string;
+	compositionRoot: string;
+	outputDir: string;
+	cargoTargetDir?: string;
 	wasm: Wasm;
-	dependencies: Array<Wasm>;
+	plugs: Array<Wasm>;
 
 	constructor(
 		wasm: Wasm,
-		dependencies: Array<Wasm> = [],
-		projectRoot: URL = new URL("../..", import.meta.url),
-		outputDir: URL = new URL("./composed/", projectRoot),
+		plugs: Array<Wasm> = [],
+		projectRoot: string = new URL("../..", import.meta.url).pathname,
+		compositionRoot: string = new URL("..", import.meta.url).pathname,
 	) {
 		this.wasm = wasm;
-		this.dependencies = dependencies;
-		this.projectRoot = projectRoot;
-		this.outputDir = outputDir;
-		this.targetDir = new URL("./target/", this.projectRoot);
+		this.plugs = plugs;
+		this.projectRoot = projectRoot.replace(/\/+$/, "");
+		this.compositionRoot = compositionRoot.replace(/\/+$/, "");
+		this.outputDir = joinPath(this.projectRoot, "composed");
+		this.cargoTargetDir = Deno.env.get("CARGO_TARGET_DIR");
 	}
 
-	async start() {
+	async start(): Promise<void> {
 		console.log(`Start composition: ${this.wasm.name}`);
 		this.showConfig();
-		await this.preProcess();
+		await this.createOutputDir();
 		await this.compose();
+		await this.validate();
 		console.log(`Done. Stored at ${this.outputFilePath}`);
 	}
 
-	private showConfig() {
-		console.log(`Project root = ${this.projectRoot.pathname}`);
-		console.log(`Build artifacts in ${this.targetDir.pathname}`);
+	private showConfig(): void {
+		console.log(`Project root = ${this.projectRoot}`);
+		console.log(`Composition root = ${this.compositionRoot}`);
+		if (this.cargoTargetDir && this.cargoTargetDir.trim().length > 0) {
+			console.log(`CARGO_TARGET_DIR = ${this.cargoTargetDir}`);
+		}
+		console.log(`Socket component = ${this.resolvePath(this.wasm)}`);
+		for (const plug of this.plugs) {
+			console.log(`Plug component = ${this.resolvePath(plug)}`);
+		}
 		console.log(`Composed Wasm file is stored as ${this.outputFilePath}`);
 	}
 
-	private async compose() {
-		const toDependencyOption: (wasm: Wasm) => Array<string> = (wasm: Wasm) => [
-			"-d",
-			wasm.expandPath(this.targetDir).pathname,
-		];
-		const dependencies = this.dependencies.flatMap(toDependencyOption);
-		console.log(this.dependencies);
-		const options = [
-			"compose",
+	private resolvePath(wasm: Wasm): string {
+		return wasm.resolveArtifactPath(this.compositionRoot, this.cargoTargetDir);
+	}
+
+	private async compose(): Promise<void> {
+		const plugOptions = this.plugs.flatMap((plug) => [
+			"--plug",
+			this.resolvePath(plug),
+		]);
+		const args = [
+			"plug",
+			...plugOptions,
 			"-o",
 			this.outputFilePath,
-			dependencies,
-			this.wasm.expandPath(this.targetDir).pathname,
-		].flat();
-		const command = new Deno.Command("wasm-tools", { args: options });
-		await command.spawn();
+			this.resolvePath(this.wasm),
+		];
+		await runCommand("wac", args);
+	}
+
+	private async validate(): Promise<void> {
+		await runCommand("wasm-tools", [
+			"validate",
+			"--features",
+			"all",
+			this.outputFilePath,
+		]);
 	}
 
 	private get outputFilePath(): string {
-		const url = new URL(this.wasm.name, this.outputDir);
-		return url.pathname;
+		return joinPath(this.outputDir, this.wasm.name);
 	}
 
-	private async preProcess() {
-		await this.createOutputDir();
-		await this.normalizeDependences();
-	}
-
-	private async normalizeDependences() {
-		const normalizdDependencies = [];
-		for (const dependency of this.dependencies) {
-			const normalized = dependency.normalize();
-			const oririnal = dependency.expandPath(this.targetDir);
-			const updated = normalized.expandPath(this.targetDir);
-			try {
-				await Deno.rename(oririnal.pathname, updated.pathname);
-			} catch (_) {
-				console.log(`${normalized.name} is already available. Skip.`);
-			}
-			normalizdDependencies.push(normalized);
-		}
-		this.dependencies = normalizdDependencies;
-	}
-
-	private async createOutputDir() {
-		const path = this.outputDir.pathname;
-		try {
-			await Deno.stat(path);
-		} catch (_) {
-			await Deno.mkdir(this.outputDir.pathname, { recursive: true });
-		}
+	private async createOutputDir(): Promise<void> {
+		await Deno.mkdir(this.outputDir, { recursive: true });
 	}
 }
 
-function main() {
-	const host = new Wasm("calculation-cli.wasm");
-	const dependencies = [
-		new Wasm("calculation_add.wasm"),
-		new Wasm("formatter_ferris.wasm"),
-		new Wasm("fraction_add.wasm"),
-		new Wasm("resource_handler.wasm"),
+async function main(): Promise<void> {
+	const host = new Wasm("calculation-cli.wasm", "cli");
+	const plugs = [
+		new Wasm("calculation_add.wasm", "add"),
+		new Wasm("formatter_ferris.wasm", "formatter"),
+		new Wasm("fraction_add.wasm", "fraction-add"),
+		new Wasm("resource_handler.wasm", "resource-handler"),
 	];
-	const context = new Context(host, dependencies);
-	context.start();
+	const context = new Context(host, plugs);
+	await context.start();
 }
 
-main();
+if (import.meta.main) {
+	try {
+		await main();
+	} catch (err) {
+		console.error(err instanceof Error ? err.message : String(err));
+		Deno.exit(1);
+	}
+}

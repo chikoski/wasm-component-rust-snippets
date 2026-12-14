@@ -1,12 +1,14 @@
-mod bindings;
+wit_bindgen::generate!({
+    path: "../wit",
+    world: "cli",
+});
 
 use std::fmt::Display;
 
-use bindings::component::composition::message_handlable::Message;
-
-use crate::bindings::component::composition::calculation::add;
-use crate::bindings::component::composition::formattable::format as say;
-use crate::bindings::component::composition::fraction_add;
+use crate::component::composition::calculation::add;
+use crate::component::composition::formattable::format as say;
+use crate::component::composition::fraction_add;
+use crate::component::composition::message_handlable::Message;
 
 fn main() {
     calculation();

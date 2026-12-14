@@ -10,22 +10,27 @@ use crate::grep_context::GrepContext;
 mod command_line_arguments;
 mod grep_context;
 
-bindgen!();
+bindgen!({
+    exports: {
+        default: async,
+    },
+});
 
-fn main() {
+#[tokio::main]
+async fn main() {
     let arguments = CommandLineArguments::parse();
-    if let Err(e) = run(arguments) {
-        println!("{}", e);
+    if let Err(e) = run(arguments).await {
+        eprintln!("{}", e);
+        std::process::exit(1);
     }
 }
 
-fn run(arguments: CommandLineArguments) -> anyhow::Result<()> {
-    let mut context = GrepContext::new(&arguments.filter_file)?;
+async fn run(arguments: CommandLineArguments) -> anyhow::Result<()> {
+    let mut context = GrepContext::new(&arguments.filter_file).await?;
     for file in arguments.file_list {
-        if let Ok(line_list) = read_as_line_list(&file) {
-            if let Some(found_lines) = context.apply_filter(&line_list) {
-                print_matched_lines(&file, &found_lines);
-            }
+        let line_list = read_as_line_list(&file)?;
+        if let Some(found_lines) = context.apply_filter(&line_list).await? {
+            print_matched_lines(&file, &found_lines);
         }
     }
     Ok(())
