@@ -1,12 +1,4 @@
 [package]
 name = "hello-wasi-cli"
 version = "0.1.0"
-edition = "2021"
-
-[package.metadata.component]
-package = "chikoski:hello-wasi-cli"
-
-[package.metadata.component.dependencies]
-
-[dependencies]
-wit-bindgen = "0.16.0"
+edition = "2024"

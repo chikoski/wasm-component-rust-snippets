@@ -1,23 +1,21 @@
 # Prerequisites
 
-- Rust with wasm32-wasi target.
-- cargo-component
-- wasmtime-cli
+- Rust 1.100.0 or later with `wasm32-wasip3` target.
+- Wasmtime 46 or later (`wasmtime-cli`).
 
 # How to build
 
-Just build with cargo-component as following example:
+Just build with Cargo as the following example:
 
 ```zsh
-% cargo component build -r
+% cargo build --target wasm32-wasip3 --release
 ```
 
 # How to run
 
-- This sample assumes that a text file exits as `./src/main.rs`.
-- You need grant fs access to the built wasm file by passing `--dir` option to wasmtime.
-- component-model feature should be enabled.
+- This sample assumes that a text file exists as `./src/main.rs`.
+- You need to grant fs access to the built wasm file by passing `--dir` option to wasmtime.
 
 ```zsh
-% wasmtime --dir=.::/ -W component-model target/wasm32-wasi/release/hello-wasi-component.wasm
+% wasmtime --dir=.::/ target/wasm32-wasip3/release/wasi-cli-filesystem.wasm
 ```
