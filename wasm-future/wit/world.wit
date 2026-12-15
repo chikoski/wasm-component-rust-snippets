@@ -1,0 +1,126 @@
+package wasm-future:bench@0.1.0;
+
+/// WASI 0.3 の future を用いたベンチマーク実行制御で共有する型定義です。
+interface types {
+  /// 各シナリオを再現するための障害注入モードです。
+  enum fault-mode {
+    /// 障害を発生させず正常に実行します。
+    none,
+    /// setup フェーズで初期化エラーを発生させます。
+    fail-setup,
+    /// teardown フェーズの後処理でエラーを発生させます。
+    fail-teardown,
+  }
+
+  /// ベンチマーク実行時の設定値です。
+  record bench-config {
+    /// ウォームアップで行う反復回数です。
+    warmup-iters: u32,
+    /// 実行時に注入する障害モードです。
+    fault: fault-mode,
+  }
+
+  /// ウォームアップ完了後にホストからゲストへ送る制御シグナルです。
+  variant gate-decision {
+    /// 指定した反復回数で本計測へ進みます。
+    proceed(u32),
+    /// 本計測を行わずに後処理へ進んで中止します。
+    abort,
+  }
+
+  /// ベンチマーク全体で発生するエラー種別です。
+  variant bench-error {
+    /// 実行前の設定値検証エラーです。
+    invalid-config(string),
+    /// setup フェーズでの初期化失敗です。
+    setup-failed(string),
+    /// ホストからの gate 指示による計測中止です。
+    aborted(string),
+    /// teardown フェーズでの後処理失敗です。
+    teardown-failed(string),
+  }
+
+  /// bench-runner が出力する準備完了とウォームアップ結果です。
+  record warmup-info {
+    benchmark: string,
+    setup-ns: u64,
+    warmup-iters: u32,
+    warmup-elapsed-ns: u64,
+  }
+
+  /// bench-runner が出力する生計測の本計測集計です。
+  record raw-summary {
+    benchmark: string,
+    iters: u32,
+    elapsed-ns: u64,
+  }
+
+  /// bench-reporter が単位換算したウォームアップ報告です。
+  record warmup-report {
+    benchmark: string,
+    setup-ms: f64,
+    warmup-iters: u32,
+    warmup-elapsed-ms: f64,
+  }
+
+  /// bench-reporter が単位換算した最終メトリクス集計です。
+  record metric-summary {
+    benchmark: string,
+    iters: u32,
+    elapsed-ms: f64,
+    ns-per-iter: f64,
+    ops-per-sec: f64,
+  }
+}
+
+/// 計測対象となる処理本体を提供するワークロードのインターフェースです。
+interface workload {
+  use types.{bench-error, fault-mode};
+
+  setup: func(fault: fault-mode) -> result<string, bench-error>;
+  run: func();
+  teardown: func(fault: fault-mode) -> result<_, bench-error>;
+}
+
+/// フェーズ制御と生計測を担うランナーのインターフェースです。
+interface runner {
+  use types.{bench-config, bench-error, gate-decision, raw-summary, warmup-info};
+
+  start: async func(
+    config: bench-config,
+    gate: future<gate-decision>,
+  ) -> tuple<future<result<warmup-info, bench-error>>, future<result<raw-summary, bench-error>>>;
+}
+
+/// 生計測の future をメトリクス報告へ変換するレポーターのインターフェースです。
+interface reporter {
+  use types.{bench-config, bench-error, gate-decision, metric-summary, warmup-report};
+
+  start: async func(
+    config: bench-config,
+    gate: future<gate-decision>,
+  ) -> tuple<future<result<warmup-report, bench-error>>, future<result<metric-summary, bench-error>>>;
+
+  /// ウォームアップ報告だけを取り出し、集計 future の読み取り端を破棄する検証用関数です。
+  start-warmup-only: async func(
+    config: bench-config,
+    gate: future<gate-decision>,
+  ) -> future<result<warmup-report, bench-error>>;
+}
+
+/// ワークロードコンポーネントのワールド定義です。
+world workload-component {
+  export workload;
+}
+
+/// ランナーコンポーネントのワールド定義です。
+world runner-component {
+  import workload;
+  export runner;
+}
+
+/// レポーターコンポーネントのワールド定義です。
+world reporter-component {
+  import runner;
+  export reporter;
+}
