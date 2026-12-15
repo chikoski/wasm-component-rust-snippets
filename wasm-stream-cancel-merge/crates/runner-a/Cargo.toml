@@ -1,0 +1,11 @@
+[package]
+name = "bench-runner-a"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+bench-runner-core = { path = "../runner-core" }
+wit-bindgen = { version = "0.63.0", features = ["async-spawn"] }
