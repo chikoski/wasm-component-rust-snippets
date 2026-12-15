@@ -1,0 +1,15 @@
+{
+  "name": "wasm-stream-backpressure-host",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node --experimental-wasm-jspi index.js"
+  },
+  "devDependencies": {
+    "@bytecodealliance/jco": "^1.43.0"
+  },
+  "dependencies": {
+    "@bytecodealliance/preview3-shim": "^0.15.0"
+  }
+}

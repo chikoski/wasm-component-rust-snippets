@@ -1,0 +1,103 @@
+package wasm-stream:bench-backpressure@0.1.0;
+
+/// バックプレッシャ・バッチサイズ・境界横断回数を観測するための共通型定義です。
+interface types {
+  /// ベンチマークの実行フェーズを表します。
+  enum phase {
+    setup,
+    warmup,
+    execution,
+  }
+
+  /// ストリーム書き込み時の API モードを表します。
+  enum write-mode {
+    /// 1 要素ずつ write_one で書き込みます。
+    write-one,
+    /// 指定されたバッチサイズ分の要素をまとめて書き込みます。
+    write-all,
+  }
+
+  /// ベンチマーク実行とパイプラインのバッチ/バッファ設定です。
+  record bench-config {
+    warmup-iters: u32,
+    iters-per-sample: u32,
+    write-mode: write-mode,
+    runner-batch-size: u32,
+    mapper-read-cap: u32,
+    mapper-batch-size: u32,
+  }
+
+  /// 生計測レコードです。
+  record measurement {
+    benchmark: string,
+    iteration: u64,
+    phase: phase,
+    iters: u32,
+    elapsed-ns: u64,
+  }
+
+  /// map コンポーネントで変換した後の計測メトリクスです。
+  record metric {
+    benchmark: string,
+    iteration: u64,
+    phase: phase,
+    elapsed-ms: f64,
+    ns-per-iter: f64,
+    ops-per-sec: f64,
+  }
+
+  /// ゲスト側各ステージの境界横断回数・部分転送・バックプレッシャ待機統計です。
+  record pipeline-stats {
+    runner-samples-produced: u64,
+    runner-samples-delivered: u64,
+    runner-undelivered-on-close: u64,
+    runner-write-calls: u64,
+    runner-partial-writes: u64,
+    runner-write-wait-ns: u64,
+    mapper-read-calls: u64,
+    mapper-items-read: u64,
+    mapper-write-calls: u64,
+    mapper-partial-writes: u64,
+    mapper-write-wait-ns: u64,
+  }
+}
+
+/// 計測対象の処理とライフサイクルを切り出すインターフェースです。
+interface workload {
+  name: func() -> string;
+  setup: func();
+  run: func();
+  teardown: func();
+}
+
+/// 生計測サンプルのストリームとランナー側統計 future を返すインターフェースです。
+interface runner {
+  use types.{bench-config, measurement, pipeline-stats};
+
+  start: async func(config: bench-config) -> tuple<stream<measurement>, future<pipeline-stats>>;
+}
+
+/// メトリクスのストリームとパイプライン全体の統計 future を返すインターフェースです。
+interface reporter {
+  use types.{bench-config, metric, pipeline-stats};
+
+  start: async func(config: bench-config) -> tuple<stream<metric>, future<pipeline-stats>>;
+}
+
+world bench-workload {
+  export workload;
+}
+
+world bench-runner {
+  import workload;
+  export runner;
+}
+
+world bench-mapper {
+  import runner;
+  export reporter;
+}
+
+world bench-pipeline {
+  export reporter;
+}
