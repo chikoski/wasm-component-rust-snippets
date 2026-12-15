@@ -1,0 +1,10 @@
+[workspace]
+members = [
+    "crates/workload-a",
+    "crates/workload-b",
+    "crates/runner-core",
+    "crates/runner-a",
+    "crates/runner-b",
+    "crates/merger",
+]
+resolver = "2"
