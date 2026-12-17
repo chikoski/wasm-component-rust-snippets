@@ -1,0 +1,13 @@
+[package]
+name = "bench-host-rust"
+version = "0.1.0"
+edition = "2024"
+
+[workspace]
+
+[dependencies]
+anyhow = "1.0.105"
+clap = { version = "4.6.10", features = ["derive"] }
+tokio = { version = "1.54.2", features = ["rt-multi-thread", "macros", "time", "sync"] }
+wasmtime = { version = "51.0.1", features = ["component-model", "component-model-async"] }
+wasmtime-wasi = { version = "51.0.1", features = ["p3"] }
